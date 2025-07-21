@@ -1,0 +1,313 @@
+openapi: 3.0.3
+info:
+  title: Agentic Landing Page Builder API
+  description: API contract for the agentic landing page builder system
+  version: 1.0.0
+
+servers:
+  - url: http://localhost:8000
+    description: Development server
+  - url: https://api.landing-pages-builder.com
+    description: Production server
+
+paths:
+  /conversation/start:
+    post:
+      summary: Start a new conversation session
+      operationId: startConversation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StartConversationRequest'
+      responses:
+        '200':
+          description: Conversation started successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversationResponse'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /conversation/{sessionId}/message:
+    post:
+      summary: Send a message to the agent
+      operationId: sendMessage
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserMessage'
+      responses:
+        '200':
+          description: Message processed successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversationResponse'
+        '404':
+          description: Session not found
+        '400':
+          description: Invalid message format
+
+  /conversation/{sessionId}/stream:
+    get:
+      summary: Stream conversation updates via Server-Sent Events
+      operationId: streamConversation
+      parameters:
+        - name: sessionId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: SSE stream of conversation updates
+          content:
+            text/event-stream:
+              schema:
+                type: string
+
+  /components/search:
+    get:
+      summary: Search for components by tags or criteria
+      operationId: searchComponents
+      parameters:
+        - name: tags
+          in: query
+          schema:
+            type: array
+            items:
+              type: string
+        - name: category
+          in: query
+          schema:
+            type: string
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: Components found
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ComponentMetadata'
+
+components:
+  schemas:
+    StartConversationRequest:
+      type: object
+      properties:
+        objective:
+          type: string
+          description: User's high-level objective for the landing page
+          example: "Create a landing page for my SaaS product"
+        initialContext:
+          type: object
+          description: Optional initial context about the user's business
+          additionalProperties: true
+      required:
+        - objective
+
+    UserMessage:
+      type: object
+      properties:
+        content:
+          type: string
+          description: The user's message content
+        messageType:
+          type: string
+          enum: [text, edit_request, approval]
+          default: text
+        context:
+          type: object
+          description: Additional context for the message
+          additionalProperties: true
+      required:
+        - content
+
+    ConversationResponse:
+      type: object
+      properties:
+        sessionId:
+          type: string
+          description: Unique session identifier
+        agentResponse:
+          $ref: '#/components/schemas/AgentResponse'
+        pageStructure:
+          $ref: '#/components/schemas/PageStructure'
+        conversationState:
+          $ref: '#/components/schemas/ConversationState'
+
+    AgentResponse:
+      type: object
+      properties:
+        message:
+          type: string
+          description: Agent's response message
+        question:
+          type: string
+          description: Next question or prompt for the user
+        suggestions:
+          type: array
+          items:
+            type: string
+          description: Suggested responses or options
+        confidence:
+          type: number
+          minimum: 0
+          maximum: 1
+          description: Agent's confidence in the current response
+        nextAction:
+          type: string
+          enum: [continue, generate_page, refine_page, complete]
+          description: What the agent plans to do next
+
+    PageStructure:
+      type: object
+      properties:
+        components:
+          type: array
+          items:
+            $ref: '#/components/schemas/PageComponent'
+          description: Ordered list of components for the page
+        layout:
+          type: object
+          description: Layout configuration
+          additionalProperties: true
+        metadata:
+          type: object
+          description: Page metadata
+          additionalProperties: true
+
+    PageComponent:
+      type: object
+      properties:
+        componentId:
+          type: string
+          description: Unique identifier for the component
+        componentType:
+          type: string
+          description: Type of component (e.g., 'hero', 'features', 'cta')
+        props:
+          type: object
+          description: Component properties
+          additionalProperties: true
+        position:
+          type: integer
+          description: Position in the page layout
+        metadata:
+          type: object
+          description: Component-specific metadata
+          additionalProperties: true
+      required:
+        - componentId
+        - componentType
+        - props
+        - position
+
+    ConversationState:
+      type: object
+      properties:
+        phase:
+          type: string
+          enum: [gathering_requirements, generating_page, refining_page, complete]
+          description: Current phase of the conversation
+        collectedInfo:
+          type: object
+          description: Information gathered from the user
+          additionalProperties: true
+        lastQuestion:
+          type: string
+          description: Last question asked by the agent
+        messageHistory:
+          type: array
+          items:
+            $ref: '#/components/schemas/MessageHistoryItem'
+
+    MessageHistoryItem:
+      type: object
+      properties:
+        timestamp:
+          type: string
+          format: date-time
+        sender:
+          type: string
+          enum: [user, agent]
+        content:
+          type: string
+        messageType:
+          type: string
+          enum: [text, edit_request, approval]
+
+    ComponentMetadata:
+      type: object
+      properties:
+        componentId:
+          type: string
+          description: Unique component identifier
+        componentName:
+          type: string
+          description: Human-readable component name
+        componentType:
+          type: string
+          description: Component type/category
+        tags:
+          type: array
+          items:
+            type: string
+          description: Searchable tags
+        description:
+          type: string
+          description: Component description
+        propsSchema:
+          type: object
+          description: JSON Schema for component props
+          additionalProperties: true
+        examples:
+          type: array
+          items:
+            type: object
+          description: Example usage configurations
+        version:
+          type: string
+          description: Component version
+      required:
+        - componentId
+        - componentName
+        - componentType
+        - tags
+        - description
+        - propsSchema
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+          description: Error message
+        code:
+          type: string
+          description: Error code
+        details:
+          type: object
+          description: Additional error details
+          additionalProperties: true 
